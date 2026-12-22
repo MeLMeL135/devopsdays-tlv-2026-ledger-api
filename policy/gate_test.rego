@@ -140,3 +140,71 @@ test_no_deny_dev_missing_scan if {
 		"evidence": [good_build_identity, good_unit_test],
 	}
 }
+
+# --- PROD: allow with Release Manager approval ---
+
+good_release_approval := {
+	"kind": "release-approval",
+	"verified": true,
+	"signer": "alice",
+	"predicate": {"approver": "Rita Release-Manager", "role": "Release Manager", "ticket": "CHG0012345"},
+}
+
+test_allow_prod if {
+	allow with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan, good_release_approval],
+	}
+}
+
+# --- PROD: deny when no release-approval exists ---
+
+test_deny_prod_no_approval if {
+	deny["no verified release-approval evidence"] with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan],
+	}
+}
+
+# --- PROD: deny when approval has wrong role ---
+
+test_deny_prod_wrong_role if {
+	some msg in deny with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan, {
+			"kind": "release-approval",
+			"verified": true,
+			"signer": "alice",
+			"predicate": {"approver": "Dev User", "role": "Developer", "ticket": "CHG0099999"},
+		}],
+	}
+	startswith(msg, "no release-approval by a Release Manager")
+}
+
+# --- PROD: a correct approval overrides a wrong-role one ---
+
+test_allow_prod_correct_role_wins if {
+	allow with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan, {
+			"kind": "release-approval",
+			"verified": true,
+			"signer": "alice",
+			"predicate": {"approver": "Dev User", "role": "Developer", "ticket": "CHG0099999"},
+		}, good_release_approval],
+	}
+}
+
+# --- PROD rules do NOT apply to STAGING ---
+
+test_no_deny_staging_missing_approval if {
+	not deny["no verified release-approval evidence"] with input as {
+		"stage": "STAGING",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan],
+	}
+}
